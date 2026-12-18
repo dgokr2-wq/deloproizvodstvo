@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Делопроизводство | Журнал писем</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:#152f3e;font:16px/1.45 Arial,sans-serif}
+header{background:#18374a;color:white;padding:19px 5%;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header strong{font-size:21px}main{max-width:1120px;padding:24px;margin:auto}button,select,input,textarea{font:inherit;border:1px solid #bdcdd2;border-radius:6px;padding:10px 13px;background:white;color:inherit}button{cursor:pointer}button:hover{box-shadow:0 0 0 2px #8cd0c5}select{color:#152f3e}button.main{background:#09695e;color:white;border:1px solid #09695e}label{display:block;font-weight:600;margin-bottom:12px}input,textarea,form select{display:block;width:100%;margin-top:5px;font-weight:400}section{background:white;border:1px solid #d5dfe1;border-radius:9px;padding:22px;margin-top:18px;overflow:auto}h1{font-size:26px;margin:6px 0}h2{font-size:20px;margin-top:0}small,dt,th{font-size:14px;color:#516875}th,td{text-align:left;padding:14px 10px;border-bottom:1px solid #dee5e8}table{width:100%;border-collapse:collapse}th{background:#f0f5f6}td button{color:#09695e;border:none;text-align:left;padding:4px 0;font-weight:bold}span{background:#e2f2ef;color:#075e56;padding:6px 11px;border-radius:5px;display:inline-block}article,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}.line>*{flex:1;min-width:170px}.line button{flex:none}dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px}dd{margin:4px 0;font-weight:600;overflow-wrap:anywhere}p{overflow-wrap:anywhere}#err{color:#a12716}footer{margin-top:18px;color:#536975;font-size:14px}li{margin:8px 0;overflow-wrap:anywhere}
+</style>
+<header><strong>Делопроизводство</strong><div>АРМ &nbsp; <select id="role" aria-label="Роль" onchange="draw()"><option>Делопроизводитель</option><option>Руководитель</option><option>Исполнитель</option></select></div></header>
+<main><div id="view"></div><p id="err" role="alert"></p><footer>Учебная сессия. Данные хранятся до перезагрузки страницы. Для перехода к следующему действию смените роль вверху.</footer></main>
+<script>
+const $=id=>document.getElementById(id),safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const states=['Зарегистрирован','На исполнении','На проверке','Исполнен','В деле'];
+const who=()=>$('role').selectedIndex, staff='И. В. Орлова';
+let docs=[{id:'ВХ-0128/26',sender:'ООО «Меридиан»',topic:'Акт сверки за ноябрь',state:1,worker:staff,due:'2026-12-18T17:00',task:'Сверить суммы и подготовить ответ.',hist:['15.12.2026 09:12. Письмо зарегистрировано','15.12.2026 10:00. Назначена И. В. Орлова']},{id:'ВХ-0127/26',sender:'АО «Контур»',topic:'Замена пропуска',state:2,worker:staff,due:'2026-12-17T15:00',task:'Подтвердить замену пропуска.',result:'Пропуск заменён 16 декабря.',hist:['14.12.2026. Письмо зарегистрировано','15.12.2026. Поручение выдано','16.12.2026. Ответ передан на проверку']},{id:'ВХ-0126/26',sender:'ООО «Ритм»',topic:'График отгрузок',state:0,hist:['14.12.2026. Письмо зарегистрировано']}];
+let current=null;
+const canRead=d=>who()!==2||d.worker===staff;
+const stamp=()=>new Date().toLocaleString('ru-RU');
+const fmt=x=>x?x.slice(8,10)+'.'+x.slice(5,7)+'.'+x.slice(0,4)+' '+x.slice(11):'Не задан';
+function list(){current=null;draw()}
+function rows(){
+ const q=$('query').value.toLowerCase(),s=$('filter').value;
+ $('rows').innerHTML=docs.filter(d=>canRead(d)&&[d.id,d.topic,d.sender].join(' ').toLowerCase().includes(q)&&(!s||states[d.state]===s)).map(d=>`<tr><td><button onclick="openCard('${d.id}')">${d.id}</button></td><td>${safe(d.sender)}</td><td>${safe(d.topic)}</td><td>${fmt(d.due)}</td><td><span>${states[d.state]}</span></td></tr>`).join('')||'<tr><td colspan="5">Нет подходящих писем</td></tr>'
+}
+function openCard(id){current=docs.find(d=>d.id===id);draw()}
+const back='<button onclick="list()">К журналу</button>';
+function create(){
+ if(who()!==0)return;
+ $('view').innerHTML=back+'<section><h1>Регистрация письма</h1><form onsubmit="register(event)"><label>Отправитель<input required maxlength="100" name="sender"></label><label>Тема<input required maxlength="140" name="topic"></label><button class="main">Зарегистрировать</button></form></section>'
+}
+function register(e){
+ e.preventDefault();if(who()!==0)return;
+ const data=new FormData(e.target),sender=data.get('sender').trim(),topic=data.get('topic').trim();
+ if(!sender||!topic)return fail('Заполните отправителя и тему.');
+ const d={id:'ВХ-'+String(docs.length+126).padStart(4,'0')+'/'+String(new Date().getFullYear()).slice(-2),sender,topic,state:0,hist:[stamp()+'. Письмо зарегистрировано']};docs.unshift(d);current=d;draw()
+}
+const fail=t=>$('err').textContent=t;
+function step(d,r,op,v='',due=''){
+ v=v.trim();
+ if(op==='assign'&&d.state===0&&r===1&&v&&due&&Date.parse(due)>Date.now()){Object.assign(d,{state:1,task:v,worker:staff,due});return 'Назначена '+staff+'. '+v}
+ if(op==='submit'&&d.state===1&&r===2&&v&&d.worker===staff){d.result=v;d.state=2;return 'Ответ передан на проверку. '+v}
+ if(op==='return'&&d.state===2&&r===1&&v){d.note=v;d.state=1;return 'Возврат. '+v}
+ if(op==='approve'&&d.state===2&&r===1&&d.result){d.state=3;d.accepted=stamp();return 'Ответ принят'}
+ if(op==='file'&&d.state===3&&r===0&&v){d.state=4;d.file=v;return 'Подшито в дело '+v}
+ throw Error('Проверьте роль, состояние и обязательные поля. При назначении срок должен быть в будущем.')
+}
+function act(op){
+ try{const msg=step(current,who(),op,$('value')?.value||'',$('due')?.value||'');current.hist.push(stamp()+'. '+msg);draw()}catch(e){fail(e.message)}
+}
+function draw(){
+ fail('');const el=$('view'),d=current,r=who();
+ if(!d||!canRead(d)){
+ current=null;el.innerHTML=`<article><h1>Входящие письма</h1>${r===0?'<button class="main" onclick="create()">+ Новое письмо</button>':''}</article><section><div class="line"><input id="query" placeholder="Номер, тема или отправитель" aria-label="Поиск" oninput="rows()"><select id="filter" aria-label="Состояние" onchange="rows()"><option value="">Все состояния</option>${states.map(s=>'<option>'+s+'</option>').join('')}</select></div><br><table><thead><tr><th>Номер</th><th>Отправитель</th><th>Тема</th><th>Срок</th><th>Состояние</th></tr></thead><tbody id="rows"></tbody></table></section>`;rows();return}
+ let action='<small>Для выбранной роли действий нет.</small>';
+ const field=(title,text='')=>`<label>${title}<textarea id="value" rows="2" maxlength="800">${safe(text)}</textarea></label>`;
+ const btn=(op,name)=>`<button class="main" onclick="act('${op}')">${name}</button> `;
+ if(r===1&&d.state===0)action='<label>Исполнитель<select><option>'+staff+'</option></select></label><label>Срок<input type="datetime-local" id="due"></label>'+field('Текст поручения')+btn('assign','Назначить');
+ if(r===2&&d.state===1)action=field('Результат',d.result)+btn('submit','Передать на проверку');
+ if(r===1&&d.state===2)action=field('Причина возврата')+btn('return','Вернуть на доработку')+btn('approve','Принять');
+ if(r===0&&d.state===3)action='<label>Индекс дела<select id="value"><option>03-12</option><option>01-08</option></select></label>'+btn('file','Подшить в дело');
+ if(d.state===4)action='Карточка закрыта для изменения.';
+ el.innerHTML=back+`<section><article><h1>${d.id} / ${safe(d.topic)}</h1><span>${states[d.state]}</span></article><hr style="border:0;border-bottom:1px solid #ddd;margin:18px 0"><dl>${[['Отправитель',d.sender],['Исполнитель',d.worker],['Срок',fmt(d.due)],['Дело',d.file]].map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+safe(v||'Нет')+'</dd></div>').join('')}</dl>${[['Поручение',d.task],['Результат',d.result],['Последний возврат',d.note]].filter(a=>a[1]).map(([k,v])=>'<p><b>'+k+'</b> '+safe(v)+'</p>').join('')}</section><section>${action}</section><section><h2>История действий</h2><ol>${d.hist.map(h=>'<li>'+safe(h)+'</li>').join('')}</ol></section>`
+}
+draw()
+</script></html>
